@@ -1,0 +1,11 @@
+# gitleaks configuration: the default rules plus Kaggle API tokens.
+title = "kagg-compute-mux"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "kaggle-api-token"
+description = "Kaggle API token (KGAT_...)"
+regex = '''KGAT_[A-Za-z0-9]{16,}'''
+keywords = ["kgat_"]

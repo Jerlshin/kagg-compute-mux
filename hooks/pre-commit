@@ -1,0 +1,11 @@
+#!/bin/sh
+# Blocks commits that would publish credentials or personal identifiers.
+# Installed by install.sh via `git config core.hooksPath hooks`.
+set -e
+root=$(git rev-parse --show-toplevel)
+python3 "$root/scripts/privacy_check.py" --staged
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --no-banner --redact --config "$root/.gitleaks.toml" "$root"
+else
+  echo "pre-commit: gitleaks not installed; only the privacy check ran (brew install gitleaks)" >&2
+fi

@@ -1,0 +1,76 @@
+# Policy and design decisions
+
+## One Kaggle account, no switching
+
+Kaggle Terms of Use (kaggle.com/terms, read 2026-12-06):
+
+> You also may not have, control, or operate under more than one active Kaggle account or Kaggle
+> User ID. If we determine that you have, control, or are operating under more than one Kaggle
+> account or Kaggle User ID, we may take action without notice, including banning your user
+> account, revoking access to your Kaggle User ID, and disqualifying you from any ongoing
+> Competition(s).
+
+The original brief asked for a pool of several accounts with automatic failover when quota ran
+out. That is the behaviour the clause prohibits, and it is also the easiest pattern to detect. kgx
+was therefore built for exactly one account:
+
+- `config.toml` has a single `[account]` table; an `[accounts]` table is rejected.
+- The token is verified on every load: it must be active and owned by `[account] username`.
+- When quota is insufficient, jobs fail with exit code 75 and a message that kgx never switches
+  accounts. The agent skill tells agents to stop and report, and never to use other tokens, other
+  `~/.kaggle` files, the plain `kaggle` CLI or per-account shell functions.
+- Changing the account is a deliberate human act: edit `config.toml`, then `kgx auth import`.
+
+This mirrors the rule already used by the local `rcx` Colab layer: no automatic account switching
+on quota or availability errors.
+
+## Competition safety
+
+Agents can read competitions, download competition data and leaderboards, and use competition data
+as kernel inputs. They cannot submit:
+
+- Official MCP tools `submit_to_competition`, `create_code_competition_submission` and
+  `start_competition_submission_upload` are never listed or forwarded. Neither is any future tool
+  whose name looks like a submission write (`submit`, `create|start|upload|update|delete_*submission`)
+  or a delete (`delete_*`).
+- `kgx kaggle competitions submit|launch|create` (and the `c` alias) are refused.
+
+Submissions are made by the user in the Kaggle web UI.
+
+## Quota and money
+
+- Accelerator jobs always carry a timeout (`--hours`, default `[quota] default_job_hours`, capped
+  by `max_job_hours`), passed to Kaggle as the session timeout.
+- Before every accelerator job (kgx_run, and GPU/TPU `save_notebook`/`create_notebook_session`
+  through the proxy), the live quota is read. The job is refused when
+  `remaining - timeout < reserve`.
+- The quota API reports `is_pay_to_scale_enabled`. If it is on, Kaggle may bill usage beyond the
+  free quota, so refusing up front matters.
+- Running kernels cannot be cancelled through the public API (no session id is returned), so the
+  timeout is the hard bound. Stop a run early in the Kaggle web UI.
+
+## Visibility
+
+Kernels and datasets created by kgx are private. Proxied `save_notebook` calls that request public
+visibility are refused unless `[upstream] allow_public = true`.
+
+## Credentials
+
+- The token lives only in the login Keychain (service `kagg-compute-mux/kaggle`). It is imported
+  from a file or stdin (never argv), only from a human terminal, and only after introspection
+  confirms the owner.
+- No agent configuration contains a token: every agent runs `kgx mcp`, which reads the Keychain.
+- kgx points the Kaggle library at its own config directory (`state/kaggle-config`), so it never
+  reads or writes `~/.kaggle`. It strips inherited `KAGGLE_*` variables from the passthrough CLI.
+- `kaggle auth …` and `kaggle config set|unset` are refused through kgx, so the token cannot be
+  printed through it.
+- Uploaded code is scanned: secret-looking file names are skipped, and credential-looking content
+  blocks the upload.
+
+## Agent approval
+
+Codex denies MCP calls that need approval when `approval_policy = "never"` (this machine's
+setting). `kgx agents install` sets `default_tools_approval_mode = "approve"` for the `kaggle` server
+only (configurable: `[agents] codex_tools_approval`). This is acceptable because the server itself
+enforces the rules above. Every tool call is appended to `state/audit.jsonl` with the calling
+client's name.

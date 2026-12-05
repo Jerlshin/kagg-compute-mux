@@ -1,0 +1,29 @@
+# Machine-specific configuration and state: never in version control
+config.toml
+state/
+runs/
+local/
+venv/
+.venv/
+# Credentials, whatever their name
+access_token*
+kaggle.json
+*token*.json
+client_secret*.json
+*credentials*.json
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+# Caches and build artifacts
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+.DS_Store

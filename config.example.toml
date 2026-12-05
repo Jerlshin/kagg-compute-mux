@@ -1,0 +1,36 @@
+# kagg-compute-mux configuration. Copy to config.toml (git-ignored, mode 600) and edit.
+# Every key is optional except [account]; omitted keys take the defaults shown here.
+
+[account]
+# The ONE Kaggle account local agents use. Kaggle's Terms of Use do not allow one person to have or
+# operate more than one active account, so kgx has no account list and never switches accounts.
+label = "main"                       # Keychain item: service "kagg-compute-mux/kaggle", account <label>
+username = "your-kaggle-username"    # checked against the token's owner every time it is loaded
+
+[quota]
+reserve_gpu_hours = 1.0   # refuse a GPU job if it could leave less than this much weekly quota
+reserve_tpu_hours = 1.0
+default_job_hours = 2.0   # timeout for accelerator jobs that do not set --hours
+max_job_hours = 9.0       # hard cap on any job's timeout
+
+[jobs]
+max_bundle_mb = 4.0       # compressed code-bundle limit; put data and weights in a dataset
+poll_seconds = 30
+slug_prefix = "kgx-"      # kernels are <username>/kgx-<name>, one kernel per name, one version per run
+
+[upstream]
+url = "https://www.kaggle.com/mcp"
+timeout_seconds = 60
+# Official Kaggle MCP tools exposed to agents (glob patterns). Competition-submission tools and
+# `authorize` are always refused, whatever these lists say.
+include = ["get_accelerator_quota", "get_user_profile", "*notebook*", "*dataset*", "*model*", "*competition*"]
+exclude = []
+allow_public = false      # refuse requests that would make a notebook public
+
+[agents]
+server_name = "kaggle"
+# Claude Code config directories to register the MCP server in. "default" = plain `claude`.
+claude_config_dirs = ["default"]   # e.g. ["default", "~/.claude-work"]
+codex = true
+antigravity = true
+skill_dirs = ["~/.claude/skills", "~/.agents/skills", "~/.gemini/config/skills"]

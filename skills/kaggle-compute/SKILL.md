@@ -1,0 +1,58 @@
+---
+name: kaggle-compute
+description: Run code on Kaggle (free weekly GPU T4/L4 and TPU v5e quota, or CPU) from this machine through the guarded `kgx` layer and its `kaggle` MCP server - push a script, notebook or repo directory, poll status, read logs, pull outputs and weights back, upload private datasets, check GPU/TPU quota. Use whenever a task mentions Kaggle, Kaggle notebooks/kernels/datasets/models/competitions data, or needs a free cloud GPU/TPU and the user points at Kaggle. Single Kaggle account; competition submissions are disabled for agents.
+---
+
+# Kaggle compute (kgx)
+
+This machine reaches Kaggle through **one** Kaggle account, via `kgx` (CLI) and the `kaggle` MCP
+server (`kgx mcp`). Both use a token held in the macOS Keychain; you never handle credentials.
+
+## Rules (hard)
+
+1. **One account, never switch.** Kaggle's Terms forbid one person operating several accounts.
+   Never read `~/.kaggle/*`, never use other tokens, never call the plain `kaggle` CLI or shell
+   functions such as `kaggle-<name>`. If quota runs out, **stop and tell the user**; kgx will
+   not re-route, and neither may you.
+2. **No competition submissions.** Submitting is done by the user in the Kaggle web UI. You may
+   download competition data and read leaderboards.
+3. **Private only.** Notebooks and datasets stay private; do not ask for public visibility.
+4. **Spend quota deliberately.** Prefer `cpu` for smoke tests. Give accelerator jobs a realistic
+   `hours` timeout; kgx refuses jobs the remaining weekly quota cannot cover.
+
+## Workflow
+
+MCP tools (preferred inside an agent) / CLI equivalents:
+
+| step | MCP tool | CLI |
+|---|---|---|
+| quota + recent jobs | `kgx_status` | `kgx quota`, `kgx jobs` |
+| run code | `kgx_run` (`source` = absolute path) | `kgx run SRC [-a t4] [--hours 2] [--entry train.py] -- args` |
+| status / wait | `kgx_job` (`wait_seconds` <= 50) | `kgx status JOB [--wait SECONDS]` |
+| logs | `kgx_logs` | `kgx logs JOB [--tail N]` |
+| outputs, weights | `kgx_pull` (`dest` absolute) | `kgx pull JOB [--dest DIR]` |
+| data upload | `kgx_dataset_push` | `kgx dataset push DIR --name "title"` |
+| health | - | `kgx doctor` |
+
+- `source` may be a `.py` file, an `.ipynb` notebook, or a **directory**: it is bundled (git-tracked
+  and untracked-but-not-ignored files; secrets, caches, venvs excluded; credential-looking content
+  blocks the upload; 4 MB compressed cap) and runs with the directory as working directory.
+  `requirements.txt` is pip-installed (internet is enabled automatically for that).
+- Write outputs to `$KGX_OUTPUT_DIR` (= `/kaggle/working`). New files created under the working
+  directory are also copied there at the end. Read data from `/kaggle/input/<dataset-slug>/`.
+- Large data or weights: upload with `kgx_dataset_push`, then pass `datasets: ["<owner>/<slug>"]`.
+- Accelerators: `cpu` (default), `t4` (2x T4, the usual GPU), `l4`, `l4x1`, `tpu` (v5e-8), `v6e8`.
+- Each `name` maps to one private kernel `kgx-<name>`; every run is a new version. A second run of a
+  name that is still running is refused: wait, or use another name.
+- Jobs cannot be cancelled through the API; the timeout bounds them. Tell the user if a run must be
+  stopped early (Kaggle web UI).
+- Long runs: poll with `kgx_job` every few minutes rather than in a tight loop.
+
+The official Kaggle MCP tools (notebooks, datasets, models, competition data; read-mostly) are
+available through the same server for anything kgx does not wrap. Submission tools are not exposed.
+
+## Errors
+
+- exit/tool error `quota is insufficient` (75): report remaining hours and refresh time to the user.
+- `credentials:` (77): the user must run `kgx auth import <file>` in their own terminal.
+- `kgx policy:`: the action is disabled by design; explain, do not work around it.

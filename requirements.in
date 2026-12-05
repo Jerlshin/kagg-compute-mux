@@ -1,0 +1,6 @@
+# Runtime dependencies (locked in requirements.lock; refresh with:
+#   uv pip compile --python-version 3.12 requirements.in -o requirements.lock)
+kaggle==2.2.5
+six            # imported by kaggle 2.2.5 but not declared by it
+mcp==2.3.0
+keyring>=25
