@@ -5,7 +5,7 @@ live run was **CPU only**: weekly GPU and TPU quota was 0.0 h used before and af
 
 ## Offline
 
-- `pytest tests`: 71 passed. Covers the guard (submission/delete denial, public refusal, timeout
+- `pytest tests`: 80 passed. Covers the guard (submission/delete denial, public refusal, timeout
   injection, CLI refusals); quota math (including the SDK `to_dict()` days regression); config (an
   `[accounts]` table is rejected); bundling (secret files skipped, credential content blocked, size
   cap); the generated bootstrap executed locally; job lifecycle against a fake backend (low quota
@@ -41,3 +41,13 @@ live run was **CPU only**: weekly GPU and TPU quota was 0.0 h used before and af
 
 Before the approval mode was set, Codex returned "MCP tool call requires approval, but approval
 policy is never". That is why `kgx agents install` sets it.
+
+## Secrets (2026-12-06)
+
+| check | result |
+|---|---|
+| `kgx secret set HF_TOKEN -` | verified with Hugging Face (`whoami-v2`), stored in the Keychain |
+| `kgx-secrets` dataset | created, ready, `is_private = True` |
+| CPU job with internet, no `--secret` flag | HF_TOKEN exported automatically. `huggingface_hub.whoami()` succeeded and the T5 tokenizer downloaded. |
+| Leak scan (token string in pulled outputs, job log, staged push files, state/, runs/) | 0 occurrences |
+| Offline | secrets tests (agent refusal, names-only on disk, sync and temp cleanup, delete-old on rotation, defaults, bootstrap export executed locally, notebook and script injection, dataset off-limits to proxy, CLI and `--dataset`) |

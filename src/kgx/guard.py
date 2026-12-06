@@ -112,5 +112,29 @@ def check_cli_argv(argv: list[str]) -> None:
         raise Refused(f"`kaggle {group} {sub}` is disabled in kgx: credentials are managed with `kgx auth`")
     if group == "config" and sub == "":
         raise Refused("`kaggle config` needs a subcommand; only `view` is allowed through kgx")
+    if any(SECRETS_SLUG in a.lower() for a in argv):
+        raise Refused("the kgx secrets dataset cannot be accessed through kgx kaggle")
     if sub == "delete" and agent_context():
         raise Refused(f"`kaggle {group} delete` is not available to coding agents; run it yourself in a terminal")
+
+
+# ------------------------------------------------------------------ secrets dataset ----
+
+SECRETS_SLUG = "kgx-secrets"
+
+
+def references_secrets(obj: Any) -> bool:
+    """True if any string inside obj names the kgx secrets dataset."""
+    if isinstance(obj, str):
+        return SECRETS_SLUG in obj.lower()
+    if isinstance(obj, dict):
+        return any(references_secrets(k) or references_secrets(v) for k, v in obj.items())
+    if isinstance(obj, list | tuple):
+        return any(references_secrets(v) for v in obj)
+    return False
+
+
+def check_secrets_access(tool: str, args: dict[str, Any]) -> None:
+    if references_secrets(args):
+        raise Refused(f"'{tool}' may not touch the kgx secrets dataset; secrets reach jobs only as "
+                      "environment variables (kgx_run)")

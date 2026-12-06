@@ -74,3 +74,20 @@ setting). `kgx agents install` sets `default_tools_approval_mode = "approve"` fo
 only (configurable: `[agents] codex_tools_approval`). This is acceptable because the server itself
 enforces the rules above. Every tool call is appended to `state/audit.jsonl` with the calling
 client's name.
+
+## Job secrets (e.g. HF_TOKEN)
+
+Kaggle's public API cannot set notebook Secrets, so kgx delivers them through one private dataset,
+`<username>/kgx-secrets`, holding `secrets.json`:
+
+- Values live in the Keychain (service `kagg-compute-mux/secret`). Only names and a hash of the
+  synced set are kept on disk. `kgx secret set|rm` is refused from agents.
+- Every sync replaces the dataset and deletes old versions (so a rotated token does not linger).
+- A job attaches the dataset only when secrets are requested: by default `[secrets] auto_attach`
+  (HF_TOKEN) for jobs with internet on. The bootstrap, or a first notebook cell, exports just those
+  names. The secrets file lives under `/kaggle/input` and is never copied to outputs.
+- Agents cannot reach the dataset any other way. Proxied official tools and `kgx kaggle` commands
+  that reference `kgx-secrets` are refused, and it cannot be attached as a plain dataset or
+  overwritten with `kgx dataset push`.
+- Residual risk: job code can still print the value. Treat any token given to jobs as exposed to
+  that code, and prefer a read-only or fine-grained token when Hub writes are not needed.

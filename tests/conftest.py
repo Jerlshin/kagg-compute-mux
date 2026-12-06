@@ -36,6 +36,8 @@ class FakeBackend:
         self.version = 0
         self.push_error = ""
         self.datasets: set[str] = set()
+        self.created: list[dict] = []
+        self.versions: list[dict] = []
 
     def username(self) -> str:
         return "tester"
@@ -72,9 +74,16 @@ class FakeBackend:
         return ref in self.datasets
 
     def dataset_create(self, folder):
+        self.created.append({"folder": folder, "files": sorted(p.name for p in Path(folder).iterdir()),
+                             "secrets": (Path(folder) / "secrets.json").read_text()
+                             if (Path(folder) / "secrets.json").exists() else None})
+        self.datasets.add("tester/" + __import__("json").loads(
+            (Path(folder) / "dataset-metadata.json").read_text())["id"].split("/")[1])
         return {"ref": "x", "url": "u", "status": "Ok", "error": ""}
 
-    def dataset_version(self, folder, notes):
+    def dataset_version(self, folder, notes, delete_old=False):
+        self.versions.append({"folder": folder, "delete_old": delete_old,
+                              "files": sorted(p.name for p in Path(folder).iterdir())})
         return {"ref": "x", "url": "u", "status": "Ok", "error": ""}
 
     def dataset_status(self, ref):
@@ -92,6 +101,19 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "AUDIT", tmp_path / "state" / "audit.jsonl")
     monkeypatch.setattr(paths, "KAGGLE_CONFIG_DIR", tmp_path / "state" / "kaggle-config")
     monkeypatch.setattr(creds, "token", lambda: "KGAT_" + "0" * 24)
+    from kgx import vault
+    store: dict = {}
+
+    class FakeKeyring:
+        def get_password(self, s, n):
+            return store.get((s, n))
+
+        def set_password(self, s, n, v):
+            store[(s, n)] = v
+
+        def delete_password(self, s, n):
+            store.pop((s, n), None)
+    monkeypatch.setattr(vault, "_keyring", lambda: FakeKeyring())
     config.load.cache_clear()
     fake = FakeBackend()
     kapi.set_backend(fake)

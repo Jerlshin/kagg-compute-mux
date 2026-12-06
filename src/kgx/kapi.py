@@ -74,7 +74,7 @@ class Backend(Protocol):
     def output(self, ref: str, dest: str) -> list[str]: ...
     def dataset_exists(self, ref: str) -> bool: ...
     def dataset_create(self, folder: str) -> dict[str, Any]: ...
-    def dataset_version(self, folder: str, notes: str) -> dict[str, Any]: ...
+    def dataset_version(self, folder: str, notes: str, delete_old: bool = False) -> dict[str, Any]: ...
     def dataset_status(self, ref: str) -> str: ...
 
 
@@ -164,9 +164,10 @@ class KaggleBackend:
             r = self.api.dataset_create_new(folder, public=False, quiet=True, dir_mode="zip")
         return {"ref": r.ref, "url": r.url, "status": r.status, "error": r.error or ""}
 
-    def dataset_version(self, folder: str, notes: str) -> dict[str, Any]:
+    def dataset_version(self, folder: str, notes: str, delete_old: bool = False) -> dict[str, Any]:
         with _quiet():
-            r = self.api.dataset_create_version(folder, notes, quiet=True, dir_mode="zip")
+            r = self.api.dataset_create_version(folder, notes, quiet=True, dir_mode="zip",
+                                                delete_old_versions=delete_old)
         return {"ref": r.ref, "url": r.url, "status": r.status, "error": r.error or ""}
 
     def dataset_status(self, ref: str) -> str:

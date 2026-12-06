@@ -25,7 +25,7 @@ import anyio
 from mcp.server.lowlevel import Server
 from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool, ToolAnnotations
 
-from kgx import __version__, config, creds, guard, jobs, kapi, ledger
+from kgx import __version__, config, creds, guard, jobs, kapi, ledger, vault
 
 INSTRUCTIONS = """\
 Kaggle compute for this machine, on ONE Kaggle account (Kaggle's Terms allow one account per person).
@@ -72,6 +72,8 @@ LOCAL_TOOLS = [
               "models": {**STR_LIST, "description": "Model sources owner/model/framework/variation/version."},
               "kernels": {**STR_LIST, "description": "Kernel (notebook) sources owner/slug."},
               "competitions": {**STR_LIST, "description": "Competition data sources (read-only data; never a submission)."},
+              "secrets": {**STR_LIST, "description": "kgx secret names to export as environment variables "
+                          "(see kgx_status). Default: HF_TOKEN when internet is on. [] for none."},
           }, ["source"]),
     _tool("kgx_job", "Status of a kgx job (QUEUED, RUNNING, COMPLETE, ERROR, ...). Optionally waits up "
           "to `wait_seconds` (max 50) for it to finish.", {
@@ -110,7 +112,9 @@ def _abs(p: str | None, what: str) -> str | None:
 def _status_overview() -> dict[str, Any]:
     be = kapi.backend()
     return {"account": {"username": be.username(), "switching": "never (one account by policy)"},
-            "quota": be.quota().as_dict(), "jobs": ledger.list_jobs(limit=10)}
+            "quota": be.quota().as_dict(), "jobs": ledger.list_jobs(limit=10),
+            "secrets_available": vault.names(),
+            "secrets_auto_attach_when_internet": config.load()["secrets"]["auto_attach"]}
 
 
 def call_local(name: str, a: dict[str, Any]) -> Any:
@@ -122,7 +126,8 @@ def call_local(name: str, a: dict[str, Any]) -> Any:
                             hours=a.get("hours"), internet=a.get("internet"),
                             datasets=list(a.get("datasets") or []), models=list(a.get("models") or []),
                             kernels=list(a.get("kernels") or []),
-                            competitions=list(a.get("competitions") or []))
+                            competitions=list(a.get("competitions") or []),
+                            secrets=None if a.get("secrets") is None else list(a["secrets"]))
         return jobs.run(spec)
     if name == "kgx_job":
         w = min(int(a.get("wait_seconds") or 0), 50)
@@ -224,6 +229,7 @@ def build_server(upstream: Upstream | None = None) -> Server:
                              "account authorisation are done by the user in the Kaggle web UI).", True)
             if not guard.tool_exposed(name, up_cfg["include"], up_cfg["exclude"]):
                 return _text(f"kgx: '{name}' is not exposed by this server ([upstream] include/exclude).", True)
+            guard.check_secrets_access(name, args)
             if name in ("save_notebook", "create_notebook_session"):
                 args = guard.check_notebook_request(
                     name, args, allow_public=bool(up_cfg["allow_public"]),

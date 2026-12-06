@@ -29,6 +29,7 @@ it refuses the job and says when the quota refreshes. See [docs/POLICY.md](docs/
 | **Quota-aware** | Accelerator jobs always get a timeout (`--hours`, capped). They are refused when the remaining weekly GPU/TPU quota minus a reserve cannot cover that timeout. Kaggle accounts can have pay-to-scale enabled, so going past free quota may cost money. |
 | **Follow** | `kgx status/logs/pull`, `--wait`/`--pull`; one private kernel per job name, one version per run; SQLite ledger shared by all agents. |
 | **Data** | `kgx dataset push DIR --name …` creates or versions a **private** dataset; reference it with `--dataset owner/slug`. |
+| **Secrets** | `kgx secret set HF_TOKEN -` stores a value in the Keychain and syncs it to a private `kgx-secrets` dataset. Jobs get it as an env var (auto for jobs with internet; `--secret`/`--no-secrets`). Values never appear in code, outputs or logs written by kgx. |
 | **MCP** | 7 `kgx_*` tools plus a curated set of official Kaggle MCP tools (notebooks, datasets, models, competition data), proxied with the Keychain token. |
 | **Guards** | Competition submission tools/commands are never available to agents; notebooks cannot be made public; credentials cannot be printed or changed through kgx; deletes are human-only. |
 
@@ -59,6 +60,7 @@ kgx run examples/smoke --name smoke                       # CPU: uses no GPU/TPU
 kgx run ~/code/proj --entry train.py -a t4 --hours 3 --dataset you/your-data --pull -- --epochs 10
 kgx jobs; kgx status JOB --wait 600; kgx logs JOB; kgx pull JOB --dest ./outputs
 kgx dataset push ./data --name "my training data"
+kgx secret set HF_TOKEN - < token.txt; kgx secret list               # human terminal only
 kgx kaggle kernels list --mine                             # guarded passthrough to the official CLI
 ```
 

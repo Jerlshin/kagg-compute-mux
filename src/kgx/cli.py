@@ -9,7 +9,7 @@ import subprocess
 import sys
 from typing import Any
 
-from kgx import __version__, agents, config, creds, guard, jobs, kapi, ledger, paths
+from kgx import __version__, agents, config, creds, guard, jobs, kapi, ledger, paths, vault
 
 
 def _print(obj: Any, as_json: bool = True) -> None:
@@ -53,7 +53,8 @@ def cmd_quota(a: argparse.Namespace) -> int:
 def cmd_run(a: argparse.Namespace) -> int:
     spec = jobs.RunSpec(source=a.source, name=a.name, entry=a.entry, args=a.args, accelerator=a.accelerator,
                         hours=a.hours, internet=a.internet, datasets=a.dataset, models=a.model,
-                        kernels=a.kernel, competitions=a.competition_data)
+                        kernels=a.kernel, competitions=a.competition_data,
+                        secrets=[] if a.no_secrets else (a.secret or None))
     res = jobs.run(spec)
     _print(res)
     if a.wait or a.pull:
@@ -90,6 +91,22 @@ def cmd_jobs(a: argparse.Namespace) -> int:
     for r in rows:
         print(f"{r['id']:<40} {r.get('status') or '-':<20} {r.get('accelerator') or '-':<15} "
               f"v{r.get('version') or '-':<4} {r.get('created')}")
+    return 0
+
+
+def cmd_secret(a: argparse.Namespace) -> int:
+    if a.action == "list":
+        _print({"names": vault.names(), "auto_attach_when_internet": config.load()["secrets"]["auto_attach"]})
+    elif a.action == "set":
+        if not a.name:
+            raise vault.SecretError("usage: kgx secret set NAME [FILE|-]", code=64)
+        _print(vault.set_secret(a.name, creds.read_token_source(a.source)))
+        _print(vault.sync())
+    elif a.action == "rm":
+        vault.remove_secret(a.name)
+        _print(vault.sync(force=True) if vault.names() else {"names": []})
+    elif a.action == "sync":
+        _print(vault.sync(force=a.force))
     return 0
 
 
@@ -161,6 +178,7 @@ def cmd_doctor(a: argparse.Namespace) -> int:
         return anyio.run(probe)
 
     check("official Kaggle MCP (authenticated)", upstream)
+    check("secrets", lambda: ", ".join(vault.names()) or "none stored")
     for line in agents.status():
         ok = line.startswith("ok")
         problems += 0 if ok else 1
@@ -202,6 +220,9 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--model", action="append", default=[], metavar="OWNER/MODEL/FW/VAR/VER")
     s.add_argument("--kernel", action="append", default=[], metavar="OWNER/SLUG")
     s.add_argument("--competition-data", action="append", default=[], metavar="COMPETITION")
+    s.add_argument("--secret", action="append", metavar="NAME",
+                   help="export a kgx secret as an env var (default: [secrets] auto_attach when internet is on)")
+    s.add_argument("--no-secrets", action="store_true", help="attach no secrets")
     s.add_argument("--wait", action="store_true", help="poll until the run finishes")
     s.add_argument("--pull", action="store_true", help="wait, then download outputs")
     s.add_argument("--max-wait", type=float, default=720, help="minutes to wait at most (default 720)")
@@ -234,6 +255,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--name", required=True)
     s.add_argument("--notes", default="updated by kgx")
     s.set_defaults(fn=cmd_dataset)
+
+    s = sub.add_parser("secret", help="named secrets (e.g. HF_TOKEN) exported to jobs")
+    s.add_argument("action", choices=["list", "set", "rm", "sync"])
+    s.add_argument("name", nargs="?")
+    s.add_argument("source", nargs="?", default="-", help="value file, or - for stdin (set only)")
+    s.add_argument("--force", action="store_true", help="sync: re-upload even if unchanged")
+    s.set_defaults(fn=cmd_secret)
 
     s = sub.add_parser("kaggle", help="guarded passthrough to the official kaggle CLI")
     s.add_argument("argv", nargs=argparse.REMAINDER)

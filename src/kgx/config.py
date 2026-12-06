@@ -42,6 +42,10 @@ DEFAULTS: dict[str, Any] = {
         "exclude": [],
         "allow_public": False,      # refuse requests that would make a notebook public
     },
+    "secrets": {
+        # Secrets exported automatically to jobs that have internet enabled (if stored).
+        "auto_attach": ["HF_TOKEN"],
+    },
     "agents": {
         "server_name": "kaggle",
         # Claude Code config directories to register the MCP server in. "default" is the plain

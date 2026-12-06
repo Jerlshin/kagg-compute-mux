@@ -40,6 +40,11 @@ MCP tools (preferred inside an agent) / CLI equivalents:
   `requirements.txt` is pip-installed (internet is enabled automatically for that).
 - Write outputs to `$KGX_OUTPUT_DIR` (= `/kaggle/working`). New files created under the working
   directory are also copied there at the end. Read data from `/kaggle/input/<dataset-slug>/`.
+- Secrets: names listed in `kgx_status` (`secrets_available`, e.g. `HF_TOKEN`) are exported as
+  environment variables inside jobs. `HF_TOKEN` is attached automatically to jobs with internet on,
+  so `transformers`/`huggingface_hub`/`datasets` pick it up (gated models, Hub pushes). Pass
+  `secrets: []` to attach none. Never print, log or save secret values in job code, and never put
+  tokens in code. You cannot read, set or download secrets; the user manages them with `kgx secret`.
 - Large data or weights: upload with `kgx_dataset_push`, then pass `datasets: ["<owner>/<slug>"]`.
 - Accelerators: `cpu` (default), `t4` (2x T4, the usual GPU), `l4`, `l4x1`, `tpu` (v5e-8), `v6e8`.
 - Each `name` maps to one private kernel `kgx-<name>`; every run is a new version. A second run of a
