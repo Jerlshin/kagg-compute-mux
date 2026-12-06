@@ -63,14 +63,18 @@ os.replace(tmp, os.path.join(C, "exit.json"))
 '''
 
 # Runs in the notebook kernel. The launcher gets its own process session, so a kernel restart cannot
-# take the job down; the cell then waits on it, which keeps the kernel busy while the job runs.
+# take the job down. The cell returns at once: the kernel must stay free for the supervisor's heartbeat
+# cells, because Kaggle closes a session whose code is not executed. Measured 2026-12-06: sessions with
+# no traffic, and sessions with a busy cell polled over REST every 30 s, were both closed after 35-40 min.
 START_CELL = '''\
 import subprocess as _kgx_sp, sys as _kgx_sys
 _kgx_p = _kgx_sp.Popen([_kgx_sys.executable, {launcher!r}], start_new_session=True,
                        stdin=_kgx_sp.DEVNULL, stdout=_kgx_sp.DEVNULL, stderr=_kgx_sp.DEVNULL)
 print("kgx-started", _kgx_p.pid, flush=True)
-_kgx_p.wait()
 '''
+
+# Executed by the supervisor every [jobs] session_heartbeat_seconds: Kaggle counts executed code as activity.
+HEARTBEAT_CELL = "import os as _kgx_os; print(_kgx_os.path.exists({exit!r}))"
 
 HARDWARE_CELL = '''\
 import glob as _g, json as _j, os as _o, subprocess as _s
@@ -496,6 +500,9 @@ def supervise(job_id: str) -> int:
         if not mine:
             return 0
         poll = float(config.load()["jobs"]["session_poll_seconds"])
+        beat = float(config.load()["jobs"]["session_heartbeat_seconds"])
+        last_beat = 0.0
+        _keep_awake()
         unreachable_since: float | None = None
         collect_failures = 0
         closed_seen = 0
@@ -506,7 +513,17 @@ def supervise(job_id: str) -> int:
                 _say("job is", job["status"], "- done")
                 return 0
             started = job.get("started_at")
-            elapsed = (time.time() - _epoch(started)) if started else 0
+            if not started:  # `kgx run` is still starting it, or was killed while doing so
+                ready = float(config.load()["jobs"]["session_ready_timeout_s"])
+                if time.time() - _epoch(job["created"]) > ready + 600:
+                    with contextlib.suppress(Exception):
+                        cancel(job["session_id"])
+                    _finish(job, "ERROR", "the job's start was interrupted (kgx run did not finish); its session "
+                            "was cancelled", None)
+                    return 0
+                time.sleep(poll)
+                continue
+            elapsed = time.time() - _epoch(started)
             timed_out = bool(job.get("timeout_s")) and elapsed > float(job["timeout_s"])
             try:
                 url = jupyter_url(job["operation"])
@@ -558,6 +575,12 @@ def supervise(job_id: str) -> int:
                 return 0
             if alive:
                 unreachable_since = None
+                if time.monotonic() - last_beat >= beat:
+                    try:
+                        jup.execute(HEARTBEAT_CELL.format(exit=f"{WORK}/{EXIT}"), timeout=90)
+                        last_beat = time.monotonic()
+                    except Exception as e:
+                        _say("heartbeat failed:", repr(e)[:200])
             else:
                 unreachable_since = unreachable_since or time.monotonic()
                 if time.monotonic() - unreachable_since > LOST_AFTER_S:
@@ -565,6 +588,15 @@ def supervise(job_id: str) -> int:
                             "or cancelled outside kgx); its outputs are gone", None)
                     return 0
             time.sleep(poll)
+
+
+def _keep_awake() -> None:
+    """Hold a macOS idle-sleep assertion for as long as this supervisor runs: if this machine sleeps, no
+    heartbeats reach the session and Kaggle closes it. (A closed lid on battery still sleeps.)"""
+    if sys.platform == "darwin" and shutil.which("caffeinate"):
+        with contextlib.suppress(OSError):
+            subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def _epoch(ts: str) -> float:

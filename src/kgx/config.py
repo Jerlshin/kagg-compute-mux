@@ -40,6 +40,9 @@ DEFAULTS: dict[str, Any] = {
         "gpu_mode": "session",
         "session_ready_timeout_s": 600,  # give up (and stop the session) if it is not up by then
         "session_poll_seconds": 30,      # how often the supervisor checks a session job
+        # How often the supervisor runs a tiny cell in the session. Kaggle closes sessions whose code is
+        # not executed (after 35-40 min in tests; its docs say 20); REST polling does not count.
+        "session_heartbeat_seconds": 240,
         # Stop a job when Kaggle provides other hardware than requested (it substitutes silently:
         # L4 -> T4, TPU -> CPU were observed). Batch jobs check at start; sessions before launch.
         "strict_hardware": True,

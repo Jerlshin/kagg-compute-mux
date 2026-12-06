@@ -348,7 +348,12 @@ def _refresh(job: dict[str, Any]) -> dict[str, Any]:
     if job.get("mode") == "session":  # the supervisor keeps the ledger current; make sure one runs
         session.ensure_supervisor(job)
         return job
-    st = kapi.backend().status(f"{job['ref']}/{job['version']}" if job.get("version") else job["ref"])
+    try:
+        st = kapi.backend().status(f"{job['ref']}/{job['version']}" if job.get("version") else job["ref"])
+    except Exception as e:
+        if not re.search(r"cannot access kernel|not found|404|denied", str(e), re.I):
+            raise
+        st = {"status": "ERROR", "failure": f"the kernel {job['ref']} no longer exists (deleted?)"}
     fields: dict[str, Any] = {"status": st["status"], "status_at": ledger.now(), "failure": st["failure"]}
     if st["status"] == "RUNNING" and not job.get("started_at"):
         fields["started_at"] = ledger.now()

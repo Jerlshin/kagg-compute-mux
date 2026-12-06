@@ -223,6 +223,7 @@ def test_supervisor_finishes_a_job(tmp_path, backend, monkeypatch):
             dest.write_text("{}" if path.endswith(".json") else "log line\n")
 
     cancelled = []
+    monkeypatch.setattr(session, "_keep_awake", lambda: None)
     monkeypatch.setattr(session, "jupyter_url", lambda op: "https://example.invalid/k/1/x/proxy")
     monkeypatch.setattr(session, "Jupyter", FakeJupyter)
     monkeypatch.setattr(session, "cancel", lambda sid: cancelled.append(sid))
@@ -254,6 +255,7 @@ def test_supervisor_marks_failed_exit(tmp_path, backend, monkeypatch):
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text("Traceback\nValueError: boom\n")
 
+    monkeypatch.setattr(session, "_keep_awake", lambda: None)
     monkeypatch.setattr(session, "jupyter_url", lambda op: "https://example.invalid/x")
     monkeypatch.setattr(session, "Jupyter", FakeJupyter)
     monkeypatch.setattr(session, "cancel", lambda sid: None)
@@ -270,6 +272,7 @@ def test_supervisor_marks_a_closed_session_lost(tmp_path, backend, monkeypatch):
         raise session.SessionClosed("the Kaggle session is closed: The session has been closed/closing.")
 
     monkeypatch.setattr(session, "jupyter_url", closed)
+    monkeypatch.setattr(session, "_keep_awake", lambda: None)
     write_config("[jobs]\nsession_poll_seconds = 0\n")
     session.supervise(res["job"])
     row = ledger.get_job(res["job"])
@@ -288,3 +291,68 @@ def test_known_substitution_is_refused_without_a_session(tmp_path, backend):
     data["NvidiaL4X1"]["epoch"] -= session.SUBSTITUTION_TTL_S + 1
     (paths.STATE / "hardware.json").write_text(json.dumps(data))
     assert session.known_substitution("NvidiaL4X1") is None
+
+
+def test_status_of_a_deleted_batch_kernel(tmp_path, backend, monkeypatch):
+    res = jobs.run(jobs.RunSpec(source=str(script(tmp_path)), mode="batch"))
+
+    def gone(ref):
+        raise ValueError(f"Cannot access kernel '{ref}' (Permission 'kernels.get' was denied)")
+
+    monkeypatch.setattr(backend, "status", gone)
+    st = jobs.status(res["job"])
+    assert st["status"] == "ERROR" and "no longer exists" in st["failure"] and st["finished_at"]
+
+
+def test_supervisor_sends_heartbeats_while_the_job_runs(tmp_path, backend, monkeypatch):
+    """Kaggle closes sessions whose code is not executed: the supervisor runs a cell every heartbeat."""
+    res = jobs.run(jobs.RunSpec(source=str(script(tmp_path)), accelerator="t4", hours=1))
+    executed = []
+
+    class FakeJupyter:
+        def __init__(self, url):
+            pass
+
+        def alive(self):
+            return True
+
+        def execute(self, code, until=None, timeout=300):
+            executed.append(code)
+            return "False\n"
+
+        def text(self, path):  # the job ends on the third check
+            return json.dumps({"returncode": 0}) if len(checks) >= 3 and path == session.EXIT else None
+
+        def walk(self, path=""):
+            return []
+
+        def download(self, path, dest):
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text("x")
+
+    checks = []
+    orig = FakeJupyter.text
+    FakeJupyter.text = lambda self, path: (checks.append(path), orig(self, path))[1]
+    monkeypatch.setattr(session, "_keep_awake", lambda: None)
+    monkeypatch.setattr(session, "jupyter_url", lambda op: "https://example.invalid/x")
+    monkeypatch.setattr(session, "Jupyter", FakeJupyter)
+    monkeypatch.setattr(session, "cancel", lambda sid: None)
+    write_config("[jobs]\nsession_poll_seconds = 0\nsession_heartbeat_seconds = 0\n")
+    session.supervise(res["job"])
+    assert len(executed) == 2 and all("exists" in c for c in executed)
+    assert ledger.get_job(res["job"])["status"] == "COMPLETE"
+
+
+def test_start_cell_does_not_block_the_kernel():
+    assert ".wait()" not in session.START_CELL and "start_new_session=True" in session.START_CELL
+
+
+def test_supervisor_cleans_up_an_interrupted_start(tmp_path, backend, monkeypatch):
+    res = jobs.run(jobs.RunSpec(source=str(script(tmp_path)), accelerator="t4", hours=1))
+    ledger.update_job(res["job"], status="QUEUED", started_at=None, created="2026-01-01T00:00:00Z")
+    cancelled = []
+    monkeypatch.setattr(session, "_keep_awake", lambda: None)
+    monkeypatch.setattr(session, "cancel", lambda sid: cancelled.append(sid))
+    session.supervise(res["job"])
+    row = ledger.get_job(res["job"])
+    assert row["status"] == "ERROR" and "interrupted" in row["failure"] and cancelled == [res["session_id"]]

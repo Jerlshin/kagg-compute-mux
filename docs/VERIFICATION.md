@@ -65,8 +65,13 @@ Problem reported: GPU jobs waited 5-7 hours before running.
 | Interactive TPU v5e-8 / v6e-8 sessions | up in 17-21 s, also a 4-core CPU |
 | Batch `NvidiaL4X1` run (earlier LessonGraphs job) | ran on 2x Tesla T4 |
 | `CreateKernelSession`, `NvidiaTeslaT4` | 2x Tesla T4 up in 37 s; kernel datasets mounted under `/kaggle/input/datasets/<owner>/<slug>`; internet as requested |
+| Interactive sessions by shape (one kernel, created and cancelled in turn) | `NvidiaTeslaT4`: 2x Tesla T4 in 50 s. `NvidiaL4X1`: 2x Tesla T4. `NvidiaL4`: **no GPU**, 4-core CPU. |
 | Second interactive GPU session | refused: "Maximum interactive GPU session count of 1 reached." (independent of the batch limit) |
 | `CancelKernelSession` by session id | works; the operation then reports "The session has been closed/closing." |
 | `kgx run DIR --mode session` (CPU, internet, dataset, script args) | RUNNING 29.5 s after the call. Args, sibling imports, HF_TOKEN export, dataset mount, `$KGX_OUTPUT_DIR` and copied-back files all worked. The supervisor downloaded 3 files 64 s after start and closed the session. `kgx logs` read the live log; `kgx pull --dest` copied the outputs |
+| Idle policy, A: CPU session, a detached loop, no traffic | closed by Kaggle 35-40 min after start (get_operation: "The session has been closed/closing.") |
+| Idle policy, B: kgx session job, a busy cell, REST polls every 30 s (first design) | closed at about 40 min, so REST polling and a busy cell do not count as activity. The first 45-min test (GPU busy cell + CPU) also lost both sessions |
+| Idle policy, C: CPU session, a trivial cell executed every 4 min | alive past 44 min while A and B were closed. kgx's supervisor now does this |
+| A LessonGraphs GPU job, `-a t4`, session mode (real project) | 2x Tesla T4, RUNNING 21 s after `kgx run` |
 | `kgx doctor` | reports the GPU mode, active session jobs, and the remembered substitutions |
 | Offline | 117 tests, including the session lifecycle against fakes: busy refusal, Kaggle 429, hardware refusal, known substitution, supervisor finish/failure/closed, cancel, pull, ledger migration, bootstrap hardware check executed locally |

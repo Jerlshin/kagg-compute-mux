@@ -56,10 +56,12 @@
       the Jupyter address. That address carries a token: it is re-fetched when needed, never stored.
    3. Probe the hardware in a cell (`nvidia-smi`, `/dev/accel*`); a mismatch stops the session.
    4. Upload the same bootstrap a batch run would execute to `/kaggle/working/_kgx/job.py`, plus
-      a launcher. A cell starts the launcher in its own process session and waits on it, so the
-      kernel stays busy while the job runs, and a kernel restart does not kill the job.
+      a launcher. A cell starts the launcher in its own process session (a kernel restart does not
+      kill the job) and returns at once, leaving the kernel free for heartbeats.
    5. The launcher writes `_kgx/log.txt` and, at exit, `_kgx/exit.json`.
-   6. `kgx _supervise JOB` runs detached on this machine, one per job (flock). It polls every 30 s.
+   6. `kgx _supervise JOB` runs detached on this machine, one per job (flock), under `caffeinate -i`.
+      It polls every 30 s and executes a one-line heartbeat cell every 240 s: Kaggle closes sessions
+      whose code is not executed, and REST traffic or a long-running cell does not count.
       On the exit marker (or the job's timeout) it downloads `/kaggle/working` except `_kgx/`
       (log saved as `<kernel>.log`) and cancels the session. Then it records COMPLETE/ERROR,
       timestamps and the output folder. A session Kaggle closed is recorded as ERROR. Any `kgx status`

@@ -46,16 +46,20 @@ Kaggle has two ways to run a job, with very different start times (measured 2026
   batch with `mode: "batch"` only if hours of waiting are acceptable.
 - CPU jobs use batch, which starts in seconds. Several can run at once.
 - Plan GPU work as a **series** of jobs, each using the one session; run CPU work beside it.
-- Session jobs survive this machine sleeping: the job keeps running on Kaggle and kgx's supervisor
-  downloads the outputs when it next runs (`kgx_job` restarts it). The supervisor stops the session as
-  soon as the job ends, so quota stops burning.
+- A session job needs kgx's supervisor on this Mac: every 4 min it runs a tiny cell in the session,
+  because Kaggle closes sessions where no code runs (after 35-40 min in tests). It holds a
+  `caffeinate` assertion so the Mac does not idle-sleep. A closed lid on battery still sleeps, and the
+  session (and its unsaved outputs) can then be lost: save checkpoints to `$KGX_OUTPUT_DIR` and keep
+  sessions for jobs this machine can watch. `kgx_job` restarts a supervisor that is not running. The
+  supervisor stops the session as soon as the job ends, so quota stops burning.
 - `kgx_cancel` stops a session job (`fetch: true` downloads its outputs first). Kaggle's API cannot
   stop batch runs: they end at their timeout, or the user stops them in the Kaggle web UI.
 
 ## Hardware: Kaggle substitutes silently
 
-Kaggle runs a request on other hardware when the account is not eligible, without an error: on this
-account TPU v5e-8/v6e-8 requests got a 4-core CPU, in both modes. kgx checks the hardware before your
+Kaggle runs a request on other hardware when the account is not eligible, without an error. Measured on
+this account (2026-12-06): `t4` -> 2x T4 (correct); `l4x1` -> 2x T4; `l4` -> a 4-core CPU (session) or
+2x T4 (batch); `tpu`/`v6e8` -> a 4-core CPU, in both modes. **2x T4 is the only accelerator.** kgx checks the hardware before your
 code starts and stops the job (exit 75, message names what Kaggle provided) instead of running on the
 wrong machine. It then refuses that shape for 24 h without spending a session. `kgx_job` shows the
 `hardware` a session job actually got; batch job logs start with `kgx: hardware: ...`.
