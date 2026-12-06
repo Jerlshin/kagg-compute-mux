@@ -71,7 +71,9 @@ Problem reported: GPU jobs waited 5-7 hours before running.
 | `kgx run DIR --mode session` (CPU, internet, dataset, script args) | RUNNING 29.5 s after the call. Args, sibling imports, HF_TOKEN export, dataset mount, `$KGX_OUTPUT_DIR` and copied-back files all worked. The supervisor downloaded 3 files 64 s after start and closed the session. `kgx logs` read the live log; `kgx pull --dest` copied the outputs |
 | Idle policy, A: CPU session, a detached loop, no traffic | closed by Kaggle 35-40 min after start (get_operation: "The session has been closed/closing.") |
 | Idle policy, B: kgx session job, a busy cell, REST polls every 30 s (first design) | closed at about 40 min, so REST polling and a busy cell do not count as activity. The first 45-min test (GPU busy cell + CPU) also lost both sessions |
-| Idle policy, C: CPU session, a trivial cell executed every 4 min | alive past 44 min while A and B were closed. kgx's supervisor now does this |
+| Idle policy, C: CPU session, a trivial cell executed every 4 min | alive for the whole 76 min run while A and B were closed. kgx's supervisor now does this |
+| kgx session job under the heartbeat supervisor (55-min CPU job) | still RUNNING at minute 43, past the 35-40 min closure point |
+| A LessonGraphs GPU job (session) that crashed with CUDA OOM after 25 min | ERROR with the traceback tail in `failure`; 16 output files downloaded; session closed |
 | A LessonGraphs GPU job, `-a t4`, session mode (real project) | 2x Tesla T4, RUNNING 21 s after `kgx run` |
 | `kgx doctor` | reports the GPU mode, active session jobs, and the remembered substitutions |
 | Offline | 117 tests, including the session lifecycle against fakes: busy refusal, Kaggle 429, hardware refusal, known substitution, supervisor finish/failure/closed, cancel, pull, ledger migration, bootstrap hardware check executed locally |
