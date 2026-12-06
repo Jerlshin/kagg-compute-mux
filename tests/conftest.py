@@ -47,12 +47,12 @@ class FakeBackend:
                           tpu=kapi.Pool(20.0 - self.tpu_left, 0.0, 20.0),
                           refresh="2030-01-01T00:00:00", pay_to_scale=True)
 
-    def push(self, folder, timeout_s, accelerator):
+    def push(self, folder, timeout_s, accelerator, run=True):
         import json
         meta = json.loads((Path(folder) / "kernel-metadata.json").read_text())
         code = (Path(folder) / meta["code_file"]).read_text()
         self.pushes.append({"folder": folder, "timeout_s": timeout_s, "accelerator": accelerator,
-                            "meta": meta, "code": code})
+                            "meta": meta, "code": code, "run": run})
         if self.push_error:
             return {"ref": "", "url": "", "version": None, "error": self.push_error, "invalid": {}}
         self.version += 1
@@ -90,6 +90,33 @@ class FakeBackend:
         return "ready"
 
 
+class FakeSessions:
+    """Stands in for Kaggle interactive sessions (kgx.session.start / cancel / the supervisor)."""
+
+    def __init__(self):
+        self.started: list[dict] = []
+        self.cancelled: list[int] = []
+        self.supervised: list[str] = []
+        self.error: BaseException | None = None
+        self.hardware = "2x Tesla T4"
+
+    def start(self, job_id, ref, shape, internet, job_script):
+        if self.error is not None:
+            raise self.error
+        sid = 1000 + len(self.started)
+        self.started.append({"job": job_id, "ref": ref, "shape": shape, "internet": internet,
+                             "script": job_script, "session_id": sid})
+        ledger.update_job(job_id, session_id=sid, operation=f"operations/create-kernel-session/{sid}")
+        return {"session_id": sid, "operation": f"operations/create-kernel-session/{sid}",
+                "hardware": self.hardware, "ready_s": 1.0}
+
+    def spawn(self, job_id):
+        self.supervised.append(job_id)
+
+    def cancel(self, session_id):
+        self.cancelled.append(int(session_id))
+
+
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     cfg = tmp_path / "config.toml"
@@ -114,8 +141,15 @@ def isolated(tmp_path, monkeypatch):
         def delete_password(self, s, n):
             store.pop((s, n), None)
     monkeypatch.setattr(vault, "_keyring", lambda: FakeKeyring())
+    from kgx import session
+    fake_sessions = FakeSessions()
+    monkeypatch.setattr(session, "start", fake_sessions.start)
+    monkeypatch.setattr(session, "spawn_supervisor", fake_sessions.spawn)
+    monkeypatch.setattr(session, "cancel", fake_sessions.cancel)
+    monkeypatch.setattr(session, "supervisor_running", lambda job_id: True)
     config.load.cache_clear()
     fake = FakeBackend()
+    fake.sessions = fake_sessions
     kapi.set_backend(fake)
     yield fake
     kapi.set_backend(None)
@@ -132,4 +166,4 @@ def write_config(extra: str) -> None:
     config.load.cache_clear()
 
 
-__all__ = ["FakeBackend", "write_config", "timedelta", "ledger"]
+__all__ = ["FakeBackend", "FakeSessions", "write_config", "timedelta", "ledger"]

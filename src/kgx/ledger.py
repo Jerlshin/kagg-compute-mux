@@ -31,6 +31,15 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created);
 """
+# Columns added after the first release; existing ledgers gain them on first use.
+ADDED_COLUMNS = {
+    "mode": "TEXT",            # batch (a pushed kernel version) or session (an interactive session)
+    "session_id": "INTEGER",   # Kaggle kernel session id (session jobs)
+    "operation": "TEXT",       # Kaggle operation name that yields the session's Jupyter address
+    "started_at": "TEXT",      # first seen running
+    "finished_at": "TEXT",     # first seen finished
+    "hardware": "TEXT",        # what Kaggle actually provided, when kgx could observe it
+}
 
 
 # Who is asking: the MCP client name (claude-code, codex-mcp-client, ...) when called through
@@ -54,6 +63,14 @@ def db() -> Iterator[sqlite3.Connection]:
     try:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+        have = {r[1] for r in con.execute("PRAGMA table_info(jobs)")}
+        for col, typ in ADDED_COLUMNS.items():
+            if col not in have:
+                try:
+                    con.execute(f"ALTER TABLE jobs ADD COLUMN {col} {typ}")
+                except sqlite3.OperationalError as e:  # another process added it first
+                    if "duplicate column" not in str(e):
+                        raise
         yield con
         con.commit()
     finally:

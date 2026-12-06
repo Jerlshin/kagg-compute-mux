@@ -68,7 +68,8 @@ def hours(v: Any) -> float:
 class Backend(Protocol):
     def username(self) -> str: ...
     def quota(self) -> Quota: ...
-    def push(self, folder: str, timeout_s: int | None, accelerator: str | None) -> dict[str, Any]: ...
+    def push(self, folder: str, timeout_s: int | None, accelerator: str | None,
+             run: bool = True) -> dict[str, Any]: ...
     def status(self, ref: str) -> dict[str, str]: ...
     def logs(self, ref: str) -> str: ...
     def output(self, ref: str, dest: str) -> list[str]: ...
@@ -121,9 +122,12 @@ class KaggleBackend:
             pay_to_scale=bool(getattr(g, "is_pay_to_scale_enabled", False)),
         )
 
-    def push(self, folder: str, timeout_s: int | None, accelerator: str | None) -> dict[str, Any]:
+    def push(self, folder: str, timeout_s: int | None, accelerator: str | None,
+             run: bool = True) -> dict[str, Any]:
+        """Save a kernel version; with run=False it is only saved (a quick save), for a session to start on."""
         with _quiet():
-            r = self.api.kernels_push(folder, timeout=str(timeout_s) if timeout_s else None, acc=accelerator)
+            r = self.api.kernels_push(folder, timeout=str(timeout_s) if timeout_s else None, acc=accelerator,
+                                      no_run=not run)
         invalid = {k: list(getattr(r, k) or []) for k in (
             "invalid_dataset_sources", "invalid_competition_sources", "invalid_kernel_sources",
             "invalid_model_sources", "invalid_tags")}

@@ -32,6 +32,17 @@ DEFAULTS: dict[str, Any] = {
         "max_bundle_mb": 4.0,       # code bundles larger than this must travel as a dataset
         "poll_seconds": 30,
         "slug_prefix": "kgx-",
+        # How GPU jobs run when the caller does not choose (mode "auto"):
+        #   session  an interactive Kaggle session: up in about a minute; one per account at a time.
+        #            When it is taken, the run is refused (exit 75) instead of waiting in the batch queue.
+        #   batch    a pushed kernel version: Kaggle's batch queue (GPU waits of 5-7 h were measured).
+        # CPU and TPU jobs always use batch unless the caller asks for a session.
+        "gpu_mode": "session",
+        "session_ready_timeout_s": 600,  # give up (and stop the session) if it is not up by then
+        "session_poll_seconds": 30,      # how often the supervisor checks a session job
+        # Stop a job when Kaggle provides other hardware than requested (it substitutes silently:
+        # L4 -> T4, TPU -> CPU were observed). Batch jobs check at start; sessions before launch.
+        "strict_hardware": True,
     },
     "upstream": {
         "url": "https://www.kaggle.com/mcp",

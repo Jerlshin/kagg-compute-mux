@@ -120,6 +120,7 @@ referencing==0.37.0
     #   jsonschema-specifications
 requests==2.34.2
     # via
+    #   -r requirements.in
     #   kaggle
     #   kagglesdk
 rpds-py==2026.9.1
@@ -172,3 +173,5 @@ uvicorn==0.55.0
     # via mcp
 webencodings==0.6.1
     # via bleach
+websocket-client==1.9.2
+    # via -r requirements.in

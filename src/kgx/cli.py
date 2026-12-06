@@ -54,7 +54,7 @@ def cmd_run(a: argparse.Namespace) -> int:
     spec = jobs.RunSpec(source=a.source, name=a.name, entry=a.entry, args=a.args, accelerator=a.accelerator,
                         hours=a.hours, internet=a.internet, datasets=a.dataset, models=a.model,
                         kernels=a.kernel, competitions=a.competition_data,
-                        secrets=[] if a.no_secrets else (a.secret or None))
+                        secrets=[] if a.no_secrets else (a.secret or None), mode=a.mode)
     res = jobs.run(spec)
     _print(res)
     if a.wait or a.pull:
@@ -71,6 +71,17 @@ def cmd_status(a: argparse.Namespace) -> int:
     st = jobs.wait(a.job, a.wait) if a.wait else jobs.status(a.job)
     _print(st)
     return 0
+
+
+def cmd_cancel(a: argparse.Namespace) -> int:
+    _print(jobs.cancel(a.job, fetch=a.fetch))
+    return 0
+
+
+def cmd_supervise(a: argparse.Namespace) -> int:
+    from kgx import session
+
+    return session.supervise(a.job)
 
 
 def cmd_logs(a: argparse.Namespace) -> int:
@@ -179,6 +190,22 @@ def cmd_doctor(a: argparse.Namespace) -> int:
 
     check("official Kaggle MCP (authenticated)", upstream)
     check("secrets", lambda: ", ".join(vault.names()) or "none stored")
+
+    def sessions() -> str:
+        import websocket  # noqa: F401  (interactive sessions run cells over a websocket)
+
+        from kgx import session
+        active = jobs.active_session_jobs()
+        dead = [j["id"] for j in active if not session.supervisor_running(j["id"])]
+        for j in active:
+            session.ensure_supervisor(j)
+        known = {s: session.known_substitution(s) for s in jobs.ACCELERATORS.values() if s}
+        subs = ", ".join(f"{s} -> {o['provided']}" for s, o in known.items() if o)
+        return (f"GPU mode {config.load()['jobs']['gpu_mode']}; {len(active)} session job(s) active"
+                + (f", supervisor restarted for {', '.join(dead)}" if dead else "")
+                + (f"; Kaggle substitutes {subs}" if subs else ""))
+
+    check("interactive sessions", sessions)
     for line in agents.status():
         ok = line.startswith("ok")
         problems += 0 if ok else 1
@@ -223,6 +250,10 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--secret", action="append", metavar="NAME",
                    help="export a kgx secret as an env var (default: [secrets] auto_attach when internet is on)")
     s.add_argument("--no-secrets", action="store_true", help="attach no secrets")
+    s.add_argument("--mode", choices=list(jobs.MODES), default=None,
+                   help="session: interactive Kaggle session (GPU up in about a minute, one at a time); "
+                        "batch: Kaggle's batch queue (GPU waits can be hours); auto (default): session for "
+                        "GPU scripts, batch otherwise")
     s.add_argument("--wait", action="store_true", help="poll until the run finishes")
     s.add_argument("--pull", action="store_true", help="wait, then download outputs")
     s.add_argument("--max-wait", type=float, default=720, help="minutes to wait at most (default 720)")
@@ -232,6 +263,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("job")
     s.add_argument("--wait", type=float, default=0, help="seconds to wait for completion")
     s.set_defaults(fn=cmd_status)
+
+    s = sub.add_parser("cancel", help="stop a session job (Kaggle's API cannot stop batch runs)")
+    s.add_argument("job")
+    s.add_argument("--fetch", action="store_true", help="download its outputs first")
+    s.set_defaults(fn=cmd_cancel)
+
+    s = sub.add_parser("_supervise", help=argparse.SUPPRESS)  # started by kgx for each session job
+    s.add_argument("job")
+    s.set_defaults(fn=cmd_supervise)
 
     s = sub.add_parser("logs", help="job log tail")
     s.add_argument("job")

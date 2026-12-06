@@ -46,8 +46,15 @@ Submissions are made by the user in the Kaggle web UI.
   `remaining - timeout < reserve`.
 - The quota API reports `is_pay_to_scale_enabled`. If it is on, Kaggle may bill usage beyond the
   free quota, so refusing up front matters.
-- Running kernels cannot be cancelled through the public API (no session id is returned), so the
-  timeout is the hard bound. Stop a run early in the Kaggle web UI.
+- Batch runs cannot be cancelled through the public API (no session id is returned for them), so
+  their timeout is the hard bound; the user stops them early in the Kaggle web UI. Session jobs
+  (the default for GPU) are stopped by kgx: at the end of the job, at its timeout, or by
+  `kgx cancel`. A session is quota-billed while open, so the supervisor closes it as soon as the
+  outputs are downloaded.
+- Hardware: Kaggle substitutes hardware without an error when an account is not eligible (TPU →
+  CPU on this account). With `[jobs] strict_hardware = true` (default) kgx stops such a job before
+  its code runs and refuses the shape for 24 h (state/hardware.json), so results are never recorded
+  under hardware they did not run on.
 
 ## Visibility
 

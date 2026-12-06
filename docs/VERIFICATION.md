@@ -51,3 +51,22 @@ policy is never". That is why `kgx agents install` sets it.
 | CPU job with internet, no `--secret` flag | HF_TOKEN exported automatically. `huggingface_hub.whoami()` succeeded and the T5 tokenizer downloaded. |
 | Leak scan (token string in pulled outputs, job log, staged push files, state/, runs/) | 0 occurrences |
 | Offline | secrets tests (agent refusal, names-only on disk, sync and temp cleanup, delete-old on rotation, defaults, bootstrap export executed locally, notebook and script injection, dataset off-limits to proxy, CLI and `--dataset`) |
+
+## Batch queue waits and interactive sessions (2026-12-06)
+
+Problem reported: GPU jobs waited 5-7 hours before running.
+
+| check | result |
+|---|---|
+| Two LessonGraphs GPU batch runs (T4, L4X1) | `QUEUED` for 6.6 h and 4.5 h when examined; quota was not the cause (44 h left) |
+| Third GPU batch push | refused by Kaggle: "Maximum batch GPU session count of 2 reached." Queued runs hold the slots |
+| CPU batch run | running 7 s after the push |
+| TPU v5e-8 batch run, 3 at once | all started within seconds, but on a **4-core CPU**: `jax.devices()` = `[cpu:0]`, no `/dev/accel*`, TPU quota stayed at 0.0 h |
+| Interactive TPU v5e-8 / v6e-8 sessions | up in 17-21 s, also a 4-core CPU |
+| Batch `NvidiaL4X1` run (earlier LessonGraphs job) | ran on 2x Tesla T4 |
+| `CreateKernelSession`, `NvidiaTeslaT4` | 2x Tesla T4 up in 37 s; kernel datasets mounted under `/kaggle/input/datasets/<owner>/<slug>`; internet as requested |
+| Second interactive GPU session | refused: "Maximum interactive GPU session count of 1 reached." (independent of the batch limit) |
+| `CancelKernelSession` by session id | works; the operation then reports "The session has been closed/closing." |
+| `kgx run DIR --mode session` (CPU, internet, dataset, script args) | RUNNING 29.5 s after the call. Args, sibling imports, HF_TOKEN export, dataset mount, `$KGX_OUTPUT_DIR` and copied-back files all worked. The supervisor downloaded 3 files 64 s after start and closed the session. `kgx logs` read the live log; `kgx pull --dest` copied the outputs |
+| `kgx doctor` | reports the GPU mode, active session jobs, and the remembered substitutions |
+| Offline | 117 tests, including the session lifecycle against fakes: busy refusal, Kaggle 429, hardware refusal, known substitution, supervisor finish/failure/closed, cancel, pull, ledger migration, bootstrap hardware check executed locally |

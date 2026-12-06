@@ -92,7 +92,20 @@ def test_run_gpu_job_metadata_and_ledger(tmp_path, backend):
     assert push["timeout_s"] == 3600 and push["accelerator"] == "NvidiaTeslaT4"
     assert FAKE_TOKEN not in push["code"]
     row = ledger.get_job(res["job"])
-    assert row["status"] == "QUEUED" and row["version"] == 1 and row["timeout_s"] == 3600
+    assert row["version"] == 1 and row["timeout_s"] == 3600
+    # GPU jobs default to an interactive session: quick-saved, not queued as a batch run
+    assert push["run"] is False and row["mode"] == "session" and row["status"] == "RUNNING"
+    assert row["hardware"] == "2x Tesla T4" and row["started_at"]
+    assert backend.sessions.started[-1]["shape"] == "NvidiaTeslaT4"
+    assert backend.sessions.supervised == [res["job"]]
+
+
+def test_batch_mode_queues_a_run(tmp_path, backend):
+    res = jobs.run(jobs.RunSpec(source=str(make_project(tmp_path)), name="exp1", entry="train.py",
+                                accelerator="t4", hours=1, mode="batch"))
+    row = ledger.get_job(res["job"])
+    assert backend.pushes[-1]["run"] is True and row["mode"] == "batch" and row["status"] == "QUEUED"
+    assert not backend.sessions.started and "batch GPU queue" in res["note"]
 
 
 def test_run_refused_on_low_quota_pushes_nothing(tmp_path, backend):

@@ -4,3 +4,5 @@ kaggle==2.2.5
 six            # imported by kaggle 2.2.5 but not declared by it
 mcp==2.3.0
 keyring>=25
+requests       # Jupyter REST API of interactive sessions (also used by kaggle)
+websocket-client  # runs cells in interactive Kaggle sessions

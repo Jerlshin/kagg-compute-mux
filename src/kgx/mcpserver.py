@@ -31,6 +31,12 @@ INSTRUCTIONS = """\
 Kaggle compute for this machine, on ONE Kaggle account (Kaggle's Terms allow one account per person).
 - Run code: kgx_run (local .py/.ipynb or a directory with an entry script) -> kgx_job (status,
   optionally wait) -> kgx_logs -> kgx_pull (download outputs). kgx_status shows quota and jobs.
+- GPU jobs run in an interactive Kaggle session by default: 2x T4 in about a minute, ONE at a time
+  per account. If it is taken, kgx_run fails with "in use": wait, kgx_cancel a job, or pass
+  mode "batch" to queue (Kaggle's batch GPU queue has held jobs for hours). Stop a session job
+  early with kgx_cancel.
+- Kaggle silently substitutes hardware the account is not eligible for (L4 -> T4, TPU -> CPU on
+  this account); kgx stops such jobs before they start instead of running on the wrong machine.
 - Accelerator jobs always have a timeout and are refused when weekly quota cannot cover it. If that
   happens, tell the user. Never try another Kaggle account, token or the plain `kaggle` CLI.
 - Competition submissions are disabled for agents; the user submits in the Kaggle web UI.
@@ -42,6 +48,7 @@ STR_LIST = {"type": "array", "items": {"type": "string"}}
 
 
 READ_ONLY = {"kgx_status", "kgx_job", "kgx_logs", "kgx_jobs"}
+MODE_ENUM = list(jobs.MODES)
 
 
 def _tool(name: str, description: str, props: dict[str, Any], required: list[str] | None = None) -> Tool:
@@ -74,11 +81,18 @@ LOCAL_TOOLS = [
               "competitions": {**STR_LIST, "description": "Competition data sources (read-only data; never a submission)."},
               "secrets": {**STR_LIST, "description": "kgx secret names to export as environment variables "
                           "(see kgx_status). Default: HF_TOKEN when internet is on. [] for none."},
+              "mode": {"type": "string", "enum": MODE_ENUM, "description": "auto (default): GPU scripts run "
+                       "in an interactive session (up in ~1 min, one at a time), others in batch. session: "
+                       "force a session. batch: Kaggle's batch queue (GPU waits can be hours)."},
           }, ["source"]),
     _tool("kgx_job", "Status of a kgx job (QUEUED, RUNNING, COMPLETE, ERROR, ...). Optionally waits up "
           "to `wait_seconds` (max 50) for it to finish.", {
               "job": {"type": "string", "description": "Job id (or unique prefix) from kgx_run / kgx_jobs."},
               "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 50},
+          }, ["job"]),
+    _tool("kgx_cancel", "Stop a running session job and release its Kaggle session (quota stops). "
+          "`fetch` downloads its outputs first. Kaggle's API cannot stop batch runs.", {
+              "job": {"type": "string"}, "fetch": {"type": "boolean"},
           }, ["job"]),
     _tool("kgx_logs", "Tail of a kgx job's execution log.", {
         "job": {"type": "string"}, "tail_lines": {"type": "integer", "minimum": 1, "maximum": 2000},
@@ -113,6 +127,7 @@ def _status_overview() -> dict[str, Any]:
     be = kapi.backend()
     return {"account": {"username": be.username(), "switching": "never (one account by policy)"},
             "quota": be.quota().as_dict(), "jobs": ledger.list_jobs(limit=10),
+            "interactive_gpu_session": [j["id"] for j in jobs.active_session_jobs("gpu")] or "free",
             "secrets_available": vault.names(),
             "secrets_auto_attach_when_internet": config.load()["secrets"]["auto_attach"]}
 
@@ -127,8 +142,11 @@ def call_local(name: str, a: dict[str, Any]) -> Any:
                             datasets=list(a.get("datasets") or []), models=list(a.get("models") or []),
                             kernels=list(a.get("kernels") or []),
                             competitions=list(a.get("competitions") or []),
-                            secrets=None if a.get("secrets") is None else list(a["secrets"]))
+                            secrets=None if a.get("secrets") is None else list(a["secrets"]),
+                            mode=a.get("mode"))
         return jobs.run(spec)
+    if name == "kgx_cancel":
+        return jobs.cancel(a["job"], fetch=bool(a.get("fetch")))
     if name == "kgx_job":
         w = min(int(a.get("wait_seconds") or 0), 50)
         return jobs.wait(a["job"], w, poll=10) if w else jobs.status(a["job"])
