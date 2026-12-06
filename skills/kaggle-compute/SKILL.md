@@ -8,6 +8,15 @@ description: Run code on Kaggle (free weekly GPU T4/L4 and TPU v5e quota, or CPU
 This machine reaches Kaggle through **one** Kaggle account, via `kgx` (CLI) and the `kaggle` MCP
 server (`kgx mcp`). Both use a token held in the macOS Keychain; you never handle credentials.
 
+## Autonomy
+
+kgx is built for unattended agents. You do **not** need the user's permission to check quota, run
+jobs on CPU or on the allowed GPU/TPU shapes, poll, read logs, pull outputs, upload private
+datasets, or delete kernels and datasets kgx created (`<user>/kgx-*`). Plan the work, run it, check
+results, iterate, and report what you ran and the GPU/TPU hours used. The limits below are enforced by
+kgx itself: when it refuses, adapt (smaller job, shorter timeout, CPU, wait for the weekly refresh)
+instead of asking the user to approve something kgx refuses.
+
 ## Rules (hard)
 
 1. **One account, never switch.** Kaggle's Terms forbid one person operating several accounts.
@@ -17,7 +26,9 @@ server (`kgx mcp`). Both use a token held in the macOS Keychain; you never handl
 2. **No competition submissions.** Submitting is done by the user in the Kaggle web UI. You may
    download competition data and read leaderboards.
 3. **Private only.** Notebooks and datasets stay private; do not ask for public visibility.
-4. **Spend quota deliberately.** Prefer `cpu` for smoke tests. Give accelerator jobs a realistic
+4. **Free accelerators only.** The account has pay-to-scale enabled. kgx allows only the free shapes in
+   `[quota] allowed_shapes` (T4, L4, TPU v5e-8/v6e-8); never try to get A100/H100/other shapes.
+5. **Spend quota deliberately.** Prefer `cpu` for smoke tests. Give accelerator jobs a realistic
    `hours` timeout; kgx refuses jobs the remaining weekly quota cannot cover.
 
 ## Workflow

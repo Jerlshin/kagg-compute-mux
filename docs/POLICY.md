@@ -91,3 +91,16 @@ Kaggle's public API cannot set notebook Secrets, so kgx delivers them through on
   overwritten with `kgx dataset push`.
 - Residual risk: job code can still print the value. Treat any token given to jobs as exposed to
   that code, and prefer a read-only or fine-grained token when Hub writes are not needed.
+
+## Autonomous agents
+
+kgx asks no one for permission: every rule here is enforced in code, so agents run unattended within
+them. Changed for that on 2026-12-06:
+
+- **Free shapes only.** Pay-to-scale is enabled on the account and the quota API does not say which
+  shapes are billed, so `kgx run` and proxied notebook requests refuse any machine shape outside
+  `[quota] allowed_shapes` (T4, L4, L4X1, TPU v5e-8, v6e-8), exit 77. Only a human edit of
+  `config.toml` widens the list.
+- **Self-cleanup.** Agents may delete kernels and datasets whose slug starts with `kgx-` (made by kgx),
+  through `kgx kaggle kernels|datasets delete`. Other deletes, `kgx-secrets`, models, secrets and
+  credentials remain human-only, and proxied `delete_*` tools stay hidden.

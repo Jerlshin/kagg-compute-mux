@@ -5,7 +5,7 @@ live run was **CPU only**: weekly GPU and TPU quota was 0.0 h used before and af
 
 ## Offline
 
-- `pytest tests`: 80 passed. Covers the guard (submission/delete denial, public refusal, timeout
+- `pytest tests`: 92 passed. Covers the guard (submission/delete denial, public refusal, timeout
   injection, CLI refusals); quota math (including the SDK `to_dict()` days regression); config (an
   `[accounts]` table is rejected); bundling (secret files skipped, credential content blocked, size
   cap); the generated bootstrap executed locally; job lifecycle against a fake backend (low quota

@@ -31,7 +31,7 @@ it refuses the job and says when the quota refreshes. See [docs/POLICY.md](docs/
 | **Data** | `kgx dataset push DIR --name …` creates or versions a **private** dataset; reference it with `--dataset owner/slug`. |
 | **Secrets** | `kgx secret set HF_TOKEN -` stores a value in the Keychain and syncs it to a private `kgx-secrets` dataset. Jobs get it as an env var (auto for jobs with internet; `--secret`/`--no-secrets`). Values never appear in code, outputs or logs written by kgx. |
 | **MCP** | 7 `kgx_*` tools plus a curated set of official Kaggle MCP tools (notebooks, datasets, models, competition data), proxied with the Keychain token. |
-| **Guards** | Competition submission tools/commands are never available to agents; notebooks cannot be made public; credentials cannot be printed or changed through kgx; deletes are human-only. |
+| **Guards** | Runs unattended: no approval prompts, every limit is enforced in code. Competition submission tools/commands are never available to agents; only free accelerator shapes (`[quota] allowed_shapes`); notebooks cannot be made public; credentials cannot be printed or changed through kgx; agents may delete only `kgx-*` kernels/datasets. |
 
 ## Install
 

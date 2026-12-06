@@ -234,7 +234,8 @@ def build_server(upstream: Upstream | None = None) -> Server:
                 args = guard.check_notebook_request(
                     name, args, allow_public=bool(up_cfg["allow_public"]),
                     default_timeout_s=int(float(q_cfg["default_job_hours"]) * 3600),
-                    max_timeout_s=int(float(q_cfg["max_job_hours"]) * 3600))
+                    max_timeout_s=int(float(q_cfg["max_job_hours"]) * 3600),
+                    allowed_shapes=list(q_cfg["allowed_shapes"]))
                 kind = guard.requested_accelerator(args.get("request") or {})
                 if kind:
                     quota = await anyio.to_thread.run_sync(lambda: kapi.backend().quota())

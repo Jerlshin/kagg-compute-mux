@@ -72,11 +72,24 @@ def requested_accelerator(req: dict[str, Any]) -> str | None:
     return None
 
 
+def check_shape(shape: str | None, allowed: list[str]) -> None:
+    """Refuse machine shapes outside the allowlist (billed or unverified accelerators)."""
+    if not shape or shape.lower() in ("none", "cpu"):
+        return
+    if shape.lower() not in {a.lower() for a in allowed}:
+        raise Refused(f"machine shape {shape} is not in [quota] allowed_shapes ({', '.join(allowed)}). "
+                      "Pay-to-scale is enabled on this account, so other shapes may be billed; only the "
+                      "user can allow them, by editing config.toml")
+
+
 def check_notebook_request(tool: str, args: dict[str, Any], *, allow_public: bool,
-                           default_timeout_s: int, max_timeout_s: int) -> dict[str, Any]:
+                           default_timeout_s: int, max_timeout_s: int,
+                           allowed_shapes: list[str] | None = None) -> dict[str, Any]:
     """Validate (and minimally amend) an official notebook-run request. Returns the new arguments."""
     args = dict(args)
     req = dict(args.get("request") or {})
+    if allowed_shapes is not None:
+        check_shape(next((str(req[k]) for k in _SHAPE_KEYS if req.get(k)), None), allowed_shapes)
     if not allow_public and tool == "save_notebook":
         if req.get("isPrivate") is False or req.get("isPrivateNullable") is False:
             raise Refused("making a notebook public is disabled by kgx policy ([upstream] allow_public = false)")
@@ -115,12 +128,17 @@ def check_cli_argv(argv: list[str]) -> None:
     if any(SECRETS_SLUG in a.lower() for a in argv):
         raise Refused("the kgx secrets dataset cannot be accessed through kgx kaggle")
     if sub == "delete" and agent_context():
-        raise Refused(f"`kaggle {group} delete` is not available to coding agents; run it yourself in a terminal")
+        target = words[2] if len(words) > 2 else ""
+        slug = target.split("/", 1)[1] if "/" in target else ""
+        if group not in ("kernels", "datasets") or not slug.startswith(KGX_PREFIX):
+            raise Refused(f"agents may delete only kernels and datasets kgx created ('<user>/{KGX_PREFIX}*'); "
+                          f"`kaggle {group} delete {target}` must be run by you in a terminal")
 
 
 # ------------------------------------------------------------------ secrets dataset ----
 
 SECRETS_SLUG = "kgx-secrets"
+KGX_PREFIX = "kgx-"
 
 
 def references_secrets(obj: Any) -> bool:

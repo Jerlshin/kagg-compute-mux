@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kgx import config, kapi, ledger, paths, vault
+from kgx import config, guard, kapi, ledger, paths, vault
 
 ACCELERATORS: dict[str, str | None] = {
     "cpu": None, "none": None,
@@ -310,6 +310,10 @@ def run(spec: RunSpec) -> dict[str, Any]:
     if not src.exists():
         raise JobError(f"{src} does not exist", code=66)
     shape = resolve_accelerator(spec.accelerator)
+    try:
+        guard.check_shape(shape, list(config.load()["quota"]["allowed_shapes"]))
+    except guard.Refused as e:
+        raise JobError(str(e), code=77) from None
     kind = accel_kind(shape)
     timeout_s = job_timeout_s(kind, spec.hours)
     be = kapi.backend()

@@ -24,6 +24,9 @@ DEFAULTS: dict[str, Any] = {
         "reserve_tpu_hours": 1.0,
         "default_job_hours": 2.0,   # timeout given to accelerator jobs that do not set one
         "max_job_hours": 9.0,       # hard cap on any job's timeout
+        # Machine shapes agents may request. The account has pay-to-scale enabled, so shapes Kaggle
+        # bills (A100, H100, RTX Pro 6000, ...) are refused unless added here deliberately.
+        "allowed_shapes": ["NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1", "TpuV5E8", "TpuV6E8"],
     },
     "jobs": {
         "max_bundle_mb": 4.0,       # code bundles larger than this must travel as a dataset
